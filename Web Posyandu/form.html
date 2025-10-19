@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Form Data Anak</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="card">
+    <h1>Form Data Anak</h1>
+
+    <button class="btn-secondary" onclick="kembali()">⬅ Kembali</button>
+    <hr>
+
+    <h3>Identitas Anak</h3>
+    <table>
+      <tr>
+        <td>Nama</td><td><input id="nama"></td>
+        <td>Ayah</td><td><input id="ayah"></td>
+      </tr>
+      <tr>
+        <td>Tgl Lahir</td><td><input id="tglLahir" type="date"></td>
+        <td>Ibu</td><td><input id="ibu"></td>
+      </tr>
+      <tr>
+        <td>Alamat</td><td colspan="3"><input id="alamat"></td>
+      </tr>
+      <tr>
+        <td>KB</td>
+        <td colspan="3">
+          <select id="kb">
+            <option value="">-- Pilih KB --</option>
+            <option value="Tidak">Tidak</option>
+            <option value="Pil KB">Pil KB</option>
+            <option value="IUD">IUD</option>
+            <option value="Suntik">Suntik</option>
+          </select>
+        </td>
+      </tr>
+    </table>
+
+    <h3>Catatan Pertumbuhan</h3>
+    <button class="btn-primary" onclick="tambahRow()">➕ Tambah Baris Baru</button>
+    <table id="tabelData">
+      <thead>
+        <tr>
+          <th>Hari/Tgl</th><th>Umur</th><th>Berat Badan</th><th>Tinggi Badan</th>
+          <th>Lingkar Kepala</th><th>Lingkar Lengan</th><th>NT OB</th><th>Gizi</th><th>Keterangan</th><th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr>
+          <td><input type="date"></td><td><input></td><td><input></td>
+          <td><input></td><td><input></td><td><input></td>
+          <td><input></td><td><input></td><td><input></td>
+          <td><button class="btn-danger" onclick="hapusRow(this)">❌</button></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <br>
+    <button class="btn-primary" onclick="simpanData()">💾 Simpan Data</button>
+    <button class="btn-danger" onclick="hapusAnak()">🗑 Hapus Data</button>
+  </div>
+
+  <!-- Firebase -->
+  <script type="module">
+    import { db } from "./firebase-config.js";
+    import { doc, getDoc, updateDoc, deleteDoc } 
+      from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    const anakId = localStorage.getItem("anakId");
+    const tbody = document.getElementById("tbody");
+
+    async function loadDetail() {
+      if (!anakId) {
+        alert("Tidak ada anak yang dipilih!");
+        window.location.href = "index.html";
+        return;
+      }
+      const docRef = doc(db, "anak", anakId);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        const d = docSnap.data();
+        document.getElementById("nama").value = d.nama || "";
+        document.getElementById("tglLahir").value = d.tglLahir || "";
+        document.getElementById("alamat").value = d.alamat || "";
+        document.getElementById("ayah").value = d.ayah || "";
+        document.getElementById("ibu").value = d.ibu || "";
+        document.getElementById("kb").value = d.kb || "";
+        
+        if (d.catatan) {
+          tbody.innerHTML = "";
+          d.catatan.forEach(row => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td><input type="date" value="${row.tgl || ""}"></td>
+              <td><input value="${row.umur || ""}"></td>
+              <td><input value="${row.bb || ""}"></td>
+              <td><input value="${row.tb || ""}"></td>
+              <td><input value="${row.lk || ""}"></td>
+              <td><input value="${row.ll || ""}"></td>
+              <td><input value="${row.ntob || ""}"></td>
+              <td><input value="${row.gizi || ""}"></td>
+              <td><input value="${row.ket || ""}"></td>
+              <td><button class="btn-danger" onclick="hapusRow(this)">❌</button></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+      }
+    }
+
+    window.tambahRow = function() {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><input type="date"></td>
+        <td><input></td><td><input></td><td><input></td>
+        <td><input></td><td><input></td><td><input></td>
+        <td><input></td><td><input></td>
+        <td><button class="btn-danger" onclick="hapusRow(this)">❌</button></td>
+      `;
+      tbody.appendChild(tr);
+    };
+
+    window.hapusRow = function(btn) {
+      const tr = btn.closest("tr");
+      if (tbody.querySelectorAll("tr").length > 1) {
+        tr.remove();
+      } else {
+        alert("Minimal harus ada 1 baris data!");
+      }
+    };
+
+    window.simpanData = async function() {
+      const rows = tbody.querySelectorAll("tr");
+      let catatan = [];
+      rows.forEach(r => {
+        const inputs = r.querySelectorAll("input");
+        catatan.push({
+          tgl: inputs[0].value,
+          umur: inputs[1].value,
+          bb: inputs[2].value,
+          tb: inputs[3].value,
+          lk: inputs[4].value,
+          ll: inputs[5].value,
+          ntob: inputs[6].value,
+          gizi: inputs[7].value,
+          ket: inputs[8].value,
+        });
+      });
+      const docRef = doc(db, "anak", anakId);
+      await updateDoc(docRef, {
+        nama: document.getElementById("nama").value,
+        tglLahir: document.getElementById("tglLahir").value,
+        alamat: document.getElementById("alamat").value,
+        ayah: document.getElementById("ayah").value,
+        ibu: document.getElementById("ibu").value,
+        kb: document.getElementById("kb").value,
+        catatan: catatan
+      });
+      alert("Data berhasil disimpan!");
+    };
+
+    window.hapusAnak = async function() {
+      if (confirm("Yakin ingin menghapus data ini?")) {
+        await deleteDoc(doc(db, "anak", anakId));
+        localStorage.removeItem("anakId");
+        window.location.href = "index.html";
+      }
+    };
+
+    window.kembali = function() {
+      window.location.href = "index.html";
+    };
+
+    loadDetail();
+  </script>
+</body>
+</html>

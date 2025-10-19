@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Data Anak</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="card">
+    <h1> Data Anak</h1>
+    <input id="search" type="text" placeholder="🔍 Cari data...">
+    <select id="sort">
+      <option value="nama-asc">Nama (A-Z)</option>
+      <option value="nama-desc">Nama (Z-A)</option>
+    </select>
+    <button class="btn-primary" onclick="openModal()">➕ Tambah Anak</button>
+
+    <table>
+      <thead>
+        <tr><th>Nama</th><th>Orang Tua</th><th>KB</th><th>Aksi</th></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- modal -->
+  <div id="modal" class="card" style="display:none; position:fixed; top:15%; left:30%; width:40%;">
+    <h2>Form Anak</h2>
+    <form id="formAnak">
+      <input id="nama" placeholder="Nama Anak"><br><br>
+      <input id="tglLahir" type="date"><br><br>
+      <input id="alamat" placeholder="Alamat"><br><br>
+      <input id="ayah" placeholder="Nama Ayah"><br><br>
+      <input id="ibu" placeholder="Nama Ibu"><br><br>
+
+      <select id="kb">
+        <option value="">-- Pilih KB --</option>
+        <option value="Tidak">Tidak</option>
+        <option value="Pil KB">Pil KB</option>
+        <option value="IUD">IUD</option>
+        <option value="Suntik">Suntik</option>
+      </select><br><br>
+    </form>
+    <button class="btn-primary" id="btnSave">💾 Simpan</button>
+    <button class="btn-secondary" onclick="closeModal()">❌ Batal</button>
+  </div>
+
+  <!-- Firebase & app code -->
+  <script type="module">
+    import { db } from "./firebase-config.js";
+    import { 
+      collection, getDocs, addDoc, doc, getDoc, updateDoc, deleteDoc 
+    } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    let anakList = [];
+    const tbody = document.getElementById("tbody");
+
+    async function loadAnak() {
+      tbody.innerHTML = "";
+      anakList = [];
+      const snapshot = await getDocs(collection(db, "anak"));
+      snapshot.forEach(docSnap => {
+        anakList.push({ id: docSnap.id, ...docSnap.data() });
+      });
+      renderTable(anakList);
+    }
+
+    function renderTable(list) {
+      tbody.innerHTML = "";
+      list.forEach(d => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${d.nama || ""}</td>
+          <td>${d.ayah || ""} / ${d.ibu || ""}</td>
+          <td>${d.kb || ""}</td>
+          <td>
+            <button class="btn-primary" onclick="pilihAnak('${d.id}')">📖 Pilih</button>
+            <button class="btn-secondary" onclick="editAnak('${d.id}')">✏️ Edit</button>
+            <button class="btn-danger" onclick="hapusAnak('${d.id}')">🗑 Hapus</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function saveAnak() {
+      await addDoc(collection(db, "anak"), {
+        nama: document.getElementById("nama").value,
+        tglLahir: document.getElementById("tglLahir").value,
+        alamat: document.getElementById("alamat").value,
+        ayah: document.getElementById("ayah").value,
+        ibu: document.getElementById("ibu").value,
+        kb: document.getElementById("kb").value,
+        createdAt: new Date()
+      });
+      closeModal();
+      loadAnak();
+    }
+
+    /* fungsi-fungsi yang dipanggil dari onclick
+       dipasang ke window supaya dikenali global */
+    window.openModal = function() {
+      document.getElementById("modal").style.display = "block";
+      document.getElementById("formAnak").reset();
+      document.getElementById("btnSave").onclick = saveAnak;
+    };
+
+    window.closeModal = function() {
+      document.getElementById("modal").style.display = "none";
+    };
+
+    window.pilihAnak = function(id) {
+      localStorage.setItem("anakId", id);
+      window.location.href = "form.html";
+    };
+
+    window.editAnak = async function(id) {
+      const docRef = doc(db, "anak", id);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        const d = docSnap.data();
+        document.getElementById("nama").value = d.nama;
+        document.getElementById("tglLahir").value = d.tglLahir;
+        document.getElementById("alamat").value = d.alamat;
+        document.getElementById("ayah").value = d.ayah;
+        document.getElementById("ibu").value = d.ibu;
+        document.getElementById("kb").value = d.kb;
+        document.getElementById("modal").style.display = "block";
+        document.getElementById("btnSave").onclick = async () => {
+          await updateDoc(docRef, {
+            nama: document.getElementById("nama").value,
+            tglLahir: document.getElementById("tglLahir").value,
+            alamat: document.getElementById("alamat").value,
+            ayah: document.getElementById("ayah").value,
+            ibu: document.getElementById("ibu").value,
+            kb: document.getElementById("kb").value
+          });
+          closeModal();
+          loadAnak();
+        };
+      }
+    };
+
+    window.hapusAnak = async function(id) {
+      if (confirm("Yakin hapus data anak ini?")) {
+        await deleteDoc(doc(db, "anak", id));
+        loadAnak();
+      }
+    };
+
+    // filter + sort
+    document.getElementById("search").addEventListener("input", applyFilterSort);
+    document.getElementById("sort").addEventListener("change", applyFilterSort);
+
+    function applyFilterSort() {
+      const keyword = document.getElementById("search").value.toLowerCase();
+      const sort = document.getElementById("sort").value;
+
+      let filtered = anakList.filter(d =>
+        (d.nama || "").toLowerCase().includes(keyword) ||
+        (d.ayah || "").toLowerCase().includes(keyword) ||
+        (d.ibu || "").toLowerCase().includes(keyword)
+      );
+
+      if (sort === "nama-asc") {
+        filtered.sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
+      } else if (sort === "nama-desc") {
+        filtered.sort((a, b) => (b.nama || "").localeCompare(a.nama || ""));
+      }
+
+      renderTable(filtered);
+    }
+
+    // Load data awal
+    loadAnak();
+  </script>
+</body>
+</html>
